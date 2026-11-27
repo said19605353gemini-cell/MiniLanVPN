@@ -1,0 +1,52 @@
+name: Release MiniLanVPN
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download ImGui 1.93.1
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.zip" -OutFile "imgui.zip"
+          Expand-Archive -Path "imgui.zip" -DestinationPath "C:/" -Force
+          Rename-Item -Path "C:/imgui-1.93.1" -NewName "imgui-1.93.1" -ErrorAction SilentlyContinue
+
+      - name: Check OpenSSL
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:/Program Files/OpenSSL-Win64")) {
+            choco install openssl -y
+          }
+
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Release Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          Copy-Item "build/Release/MiniLanVPN.exe" "dist/"
+          Copy-Item "build/Release/wintun.dll" "dist/"
+          Copy-Item "build/Release/lib*-3-x64.dll" "dist/" -ErrorAction SilentlyContinue
+          Compress-Archive -Path "dist/*" -DestinationPath "MiniLanVPN-win64.zip" -Force
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: MiniLanVPN-win64.zip
+          generate_release_notes: true
